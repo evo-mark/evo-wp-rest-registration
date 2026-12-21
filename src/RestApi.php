@@ -43,7 +43,7 @@ class RestApi
     {
         $requestRoute = strtolower(trim($request->get_route(), "/ "));
         $prefix = strtolower($this->prefix());
-        return strpos($requestRoute, $prefix) === 0;
+        return $requestRoute === $prefix || strpos($requestRoute, $prefix . '/') === 0;
     }
 
     /**
@@ -214,7 +214,7 @@ class RestApi
              */
             $allowMethods = apply_filters('evo_wp_rest_allow_methods', $this->cors['allow_methods'] ?? null, $result, $request, $server);
 
-            if (!empty($allowHeaders)) {
+            if (!empty($allowMethods)) {
                 $string = is_array($allowMethods) ? implode(", ", $allowMethods) : $allowMethods;
                 header('Access-Control-Allow-Methods: ' . $string);
             } else {

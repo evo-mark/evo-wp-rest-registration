@@ -58,7 +58,7 @@ abstract class BaseRestController
                 }
                 /** @disregard P1013 Undefined method */
                 return $this->handler($request);
-            } catch (\Exception $err) {
+            } catch (\Throwable $err) {
                 $isDetailedError = constant('WP_DEBUG') === true && is_user_logged_in() && current_user_can($this->errorPermission);
                 $message = $isDetailedError ? $this->getRestError($err) : ['message' => "Unable to process request"];
                 return wp_send_json_error($message, 500);
@@ -66,7 +66,7 @@ abstract class BaseRestController
         };
     }
 
-    private function getRestError(\Exception $err)
+    private function getRestError(\Throwable $err)
     {
         return [
             'message' => $err->getMessage(),

@@ -59,7 +59,7 @@ class Validation
     {
         return function ($value, $request, $param) use ($ruleSet) {
             if (in_array('nullable', $ruleSet)) {
-                if ((in_array('string', $ruleSet) || in_array('integer', $ruleSet) || in_array('date', $ruleSet)) && !$value) {
+                if ((in_array('string', $ruleSet) || in_array('integer', $ruleSet) || in_array('date', $ruleSet)) && ValidationRule::isBlank($value)) {
                     $this->validated[$param] = null;
                 }
             }
@@ -77,8 +77,12 @@ class Validation
         
         if (in_array('array', $ruleSet) && is_string($value) === true) {
             $value = array_filter(explode(",", $value));
-        } else if (in_array('boolean', $ruleSet)) {
-            $value = boolval($value);
+        } else if (in_array('boolean', $ruleSet) && !is_bool($value)) {
+            // "false", "no", "off" and "0" become false; anything unrecognised is left as-is so the boolean rule fails
+            $bool = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($bool !== null) {
+                $value = $bool;
+            }
         } else if (in_array('string', $ruleSet)) {
             $value = strval($value);
         }

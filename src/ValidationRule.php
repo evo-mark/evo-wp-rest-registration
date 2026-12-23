@@ -91,7 +91,7 @@ class ValidationRule
 
     private function required()
     {
-        if ($this->request->has_param($this->param) === false || empty($this->value)) {
+        if ($this->request->has_param($this->param) === false || self::isBlank($this->value)) {
             $this->createError('required');
         }
     }
@@ -105,14 +105,26 @@ class ValidationRule
 
         if ($this->request->has_param($confirmKey) === false) {
             $this->createError("confirmed_none");
-        } elseif ($this->value !== $this->request->get_param($confirmKey)) {
+        } elseif (!$this->_valuesMatch($this->value, $this->request->get_param($confirmKey))) {
             $this->createError('confirmed');
         }
     }
 
+    /**
+     * Compares scalars as strings, since the field's value may have been cast by its
+     * other rules (e.g. "string") while the confirmation field arrives as sent
+     */
+    private function _valuesMatch(mixed $a, mixed $b): bool
+    {
+        if (is_scalar($a) && is_scalar($b)) {
+            return (string) $a === (string) $b;
+        }
+        return $a === $b;
+    }
+
     private function nullable()
     {
-        if (empty($this->value)) {
+        if (self::isBlank($this->value)) {
             $this->skip = true;
         }
     }
@@ -128,7 +140,13 @@ class ValidationRule
     {
         $acceptedValues = ['yes', 'on', '1', 'true'];
 
-        if (!in_array(strtolower($this->value), $acceptedValues, true)) {
+        if (is_bool($this->value)) {
+            $accepted = $this->value;
+        } else {
+            $accepted = $this->_isText($this->value) && in_array(strtolower((string) $this->value), $acceptedValues, true);
+        }
+
+        if (!$accepted) {
             $this->createError('accepted');
         }
     }
@@ -137,8 +155,9 @@ class ValidationRule
     {
         if (
             !$this->_isFile($this->param) ||
-            !$this->_valueHasKeys($this->value, ['name', 'full_path', 'type', 'size', 'error']) ||
-            $this->value['error']
+            !is_array($this->value) ||
+            !$this->_valueHasKeys($this->value, ['name', 'type', 'tmp_name', 'size', 'error']) ||
+            $this->value['error'] !== UPLOAD_ERR_OK
         ) {
             $this->createError('file');
         }
@@ -172,26 +191,48 @@ class ValidationRule
 
     private function extensions()
     {
-        $error = false;
-        if (!isset($this->value['full_path'])) {
-            $error = true;
+        if (!is_array($this->value) || !isset($this->value['name']) || !is_string($this->value['name'])) {
+            $this->createError('extensions');
+            return;
         }
 
-        if (!$error) {
-            $fileInfo = pathinfo($this->value['full_path']);
-            $extension = isset($fileInfo['extension']) ? $fileInfo['extension'] : '';
-        }
+        $extension = strtolower(pathinfo($this->value['name'], PATHINFO_EXTENSION));
+        $allowed = array_map(fn($ext) => strtolower(ltrim(trim($ext), '.')), $this->arguments);
 
-        if ($error === true || !in_array($extension, $this->arguments)) {
+        if ($extension === '' || !in_array($extension, $allowed, true)) {
             $this->createError('extensions');
         }
     }
 
+    /**
+     * Checks the MIME type detected from the file's contents. The browser-supplied "type"
+     * is ignored, since the client controls it.
+     */
     private function mimetypes()
     {
-        if (!isset($this->value['type']) || in_array($this->value['type'], $this->arguments) === false) {
+        $mime = $this->_detectMimeType($this->value);
+        $allowed = array_map(fn($type) => strtolower(trim($type)), $this->arguments);
+
+        if ($mime === null || !in_array(strtolower($mime), $allowed, true)) {
             $this->createError('mimetypes');
         }
+    }
+
+    private function _detectMimeType(mixed $file): ?string
+    {
+        if (!is_array($file) || !isset($file['tmp_name']) || !is_string($file['tmp_name']) || !is_file($file['tmp_name'])) {
+            return null;
+        }
+
+        if (class_exists(\finfo::class)) {
+            $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
+        } elseif (function_exists('mime_content_type')) {
+            $mime = mime_content_type($file['tmp_name']);
+        } else {
+            $mime = false;
+        }
+
+        return is_string($mime) && $mime !== '' ? $mime : null;
     }
 
     private function string()
@@ -203,25 +244,30 @@ class ValidationRule
 
     private function lowercase()
     {
-        if (strtolower($this->value) !== $this->value) {
+        if (!$this->_isText($this->value) || strtolower((string) $this->value) !== (string) $this->value) {
             $this->createError('lowercase');
         }
     }
 
     private function uppercase()
     {
-        if (strtoupper($this->value) !== $this->value) {
+        if (!$this->_isText($this->value) || strtoupper((string) $this->value) !== (string) $this->value) {
             $this->createError('uppercase');
         }
     }
 
     private function startsWith()
     {
+        if (!$this->_isText($this->value)) {
+            $this->createError('starts_with');
+            return;
+        }
+
         $found = false;
         $needles = is_iterable($this->arguments) ? $this->arguments : [$this->arguments];
 
         foreach ($needles as $needle) {
-            if ((string) $needle !== '' && str_starts_with($this->value, $needle)) {
+            if ((string) $needle !== '' && str_starts_with((string) $this->value, $needle)) {
                 $found = true;
                 break;
             }
@@ -234,11 +280,16 @@ class ValidationRule
 
     private function endsWith()
     {
+        if (!$this->_isText($this->value)) {
+            $this->createError('ends_with');
+            return;
+        }
+
         $found = false;
         $needles = is_iterable($this->arguments) ? $this->arguments : [$this->arguments];
 
         foreach ($needles as $needle) {
-            if ((string) $needle !== '' && str_ends_with($this->value, $needle)) {
+            if ((string) $needle !== '' && str_ends_with((string) $this->value, $needle)) {
                 $found = true;
                 break;
             }
@@ -272,7 +323,7 @@ class ValidationRule
 
     private function hexColour()
     {
-        if (preg_match('/^#(?:(?:[0-9a-f]{3}){1,2}|(?:[0-9a-f]{4}){1,2})$/i', $this->value) === 0) {
+        if (!is_string($this->value) || preg_match('/^#(?:(?:[0-9a-f]{3}){1,2}|(?:[0-9a-f]{4}){1,2})$/i', $this->value) !== 1) {
             $this->createError('hex_colour');
         }
     }
@@ -363,21 +414,21 @@ class ValidationRule
 
     private function json()
     {
-        if (is_null(json_decode($this->value))) {
+        if (!is_string($this->value) || is_null(json_decode($this->value))) {
             $this->createError('json');
         }
     }
 
     private function url()
     {
-        $filters = [FILTER_VALIDATE_URL];
-        if (in_array('path', $this->arguments)) {
-            $filters[] = FILTER_FLAG_PATH_REQUIRED;
+        $flags = 0;
+        if (in_array('path', $this->arguments, true)) {
+            $flags |= FILTER_FLAG_PATH_REQUIRED;
         }
-        if (in_array('query', $this->arguments)) {
-            $filters[] = FILTER_FLAG_QUERY_REQUIRED;
+        if (in_array('query', $this->arguments, true)) {
+            $flags |= FILTER_FLAG_QUERY_REQUIRED;
         }
-        if (!filter_var($this->value, ...$filters)) {
+        if (!is_string($this->value) || !filter_var($this->value, FILTER_VALIDATE_URL, $flags)) {
             $this->createError('url');
         }
     }
@@ -386,8 +437,8 @@ class ValidationRule
     {
         global $wpdb;
 
-        $column = $this->arguments[1] ?? $this->param;
-        $table = $wpdb->prefix . $this->arguments[0];
+        $column = $this->_sqlIdentifier($this->arguments[1] ?? $this->param);
+        $table = $this->_sqlIdentifier($wpdb->prefix . ($this->arguments[0] ?? ''));
 
         $prepared = $wpdb->prepare("SELECT COUNT(*) FROM `$table` WHERE `$column` = %s", [$this->value]);
 
@@ -401,19 +452,54 @@ class ValidationRule
     {
         global $wpdb;
 
-        $table = $wpdb->prefix . $this->arguments[0];
-        $column = $this->arguments[1] ?? $this->param;
+        $table = $this->_sqlIdentifier($wpdb->prefix . ($this->arguments[0] ?? ''));
+        $column = $this->_sqlIdentifier($this->arguments[1] ?? $this->param);
         $ignore = $this->arguments[2] ?? null;
 
-        $prepared = $wpdb->prepare("SELECT COUNT(*) FROM `$table` WHERE `$column` = %s", [$this->value]);
         if ($ignore) {
-            $prepared .= " AND `id` != " . $this->request->get_param('id');
+            // Ignore the record being updated, identified by the request's "id" parameter
+            $prepared = $wpdb->prepare(
+                "SELECT COUNT(*) FROM `$table` WHERE `$column` = %s AND `id` != %d",
+                [$this->value, intval($this->request->get_param('id'))]
+            );
+        } else {
+            $prepared = $wpdb->prepare("SELECT COUNT(*) FROM `$table` WHERE `$column` = %s", [$this->value]);
         }
 
         $count = intval($wpdb->get_var($prepared));
         if ($count > 0) {
             $this->createError('unique');
         }
+    }
+
+    /**
+     * Whether a value counts as empty for "required" and "nullable": null, an empty or
+     * whitespace-only string, or an empty array. Unlike empty(), "0", 0 and false are values.
+     */
+    public static function isBlank(mixed $value): bool
+    {
+        if (is_null($value)) {
+            return true;
+        }
+        if (is_string($value)) {
+            return trim($value) === '';
+        }
+        if (is_array($value)) {
+            return count($value) === 0;
+        }
+        return false;
+    }
+
+    /** Whether a value can be safely treated as text by string rules */
+    private function _isText(mixed $value): bool
+    {
+        return is_string($value) || is_int($value) || is_float($value);
+    }
+
+    /** Restricts a table or column name to characters that are safe inside backticks */
+    private function _sqlIdentifier(string $name): string
+    {
+        return preg_replace('/[^A-Za-z0-9_$]/', '', $name);
     }
 
     private function _valueHasKeys(array $value, array $keys)

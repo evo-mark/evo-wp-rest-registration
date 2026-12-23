@@ -17,11 +17,21 @@ class Rule
     {
         switch ($this->type) {
             case "enum":
-                if (enum_exists($this->args['class']) === false) {
+                $class = $this->args['class'];
+                // Only backed enums can be matched against a request value
+                if (enum_exists($class) === false || !is_subclass_of($class, \BackedEnum::class)) {
                     return "enum_invalid";
                 }
-                $match = $this->args['class']::tryFrom($value);
-                return empty($match) ? "enum_invalid_value" : null;
+                if (!is_string($value) && !is_int($value)) {
+                    return "enum_invalid_value";
+                }
+                try {
+                    $match = $class::tryFrom($value);
+                } catch (\TypeError) {
+                    // e.g. a non-numeric string for an int-backed enum
+                    return "enum_invalid_value";
+                }
+                return $match === null ? "enum_invalid_value" : null;
             default:
                 return null;
         };

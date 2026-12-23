@@ -2,8 +2,6 @@
 
 namespace EvoWpRestRegistration;
 
-use DateTimeInterface;
-use WP_Error;
 use WP_REST_Request;
 
 class ValidationRule
@@ -18,6 +16,14 @@ class ValidationRule
     public bool $skip = false;
     public array $ruleSet;
 
+    private const RULES = [
+        'date' => Rules\Date::class,
+        'before' => Rules\Before::class,
+        'beforeOrEqual' => Rules\BeforeOrEqual::class,
+        'after' => Rules\After::class,
+        'afterOrEqual' => Rules\AfterOrEqual::class,
+    ];
+
     public function __construct($ruleItem, $param, $value, $messageCentre, $request, $ruleSet)
     {
         $this->definition = $this->resolveDefinition($ruleItem);
@@ -29,12 +35,24 @@ class ValidationRule
         $this->ruleSet = $ruleSet;
 
         if ($this->definition instanceof Rule) {
-            $error = $this->definition->validate($this->value);
-            if (!empty($error)) {
-                $this->createError($error);
-            }
+            $this->applyError($this->definition->validate($this->value));
+            return;
+        }
+
+        $class = apply_filters(Hooks::RULES, self::RULES)[$this->definition] ?? null;
+
+        if ($class !== null) {
+            $ctx = new RuleContextDto((string) $this->param, $this->value, $this->arguments, $this->request, $this->ruleSet);
+            $this->applyError((new $class)->validate($ctx));
         } elseif (method_exists($this, $this->definition)) {
             $this->{$this->definition}();
+        }
+    }
+
+    private function applyError(?string $error): void
+    {
+        if (!empty($error)) {
+            $this->createError($error);
         }
     }
 
@@ -138,7 +156,7 @@ class ValidationRule
     {
         if (in_array('string', $this->ruleSet)) {
             return true;
-        } else if (is_string($value) && preg_match('/$[a-zA-Z]/', $value)) {
+        } else if (is_string($value)) {
             return true;
         }
 
@@ -186,7 +204,7 @@ class ValidationRule
     private function uppercase()
     {
         if (strtoupper($this->value) !== $this->value) {
-            $this->createError('lowercase');
+            $this->createError('uppercase');
         }
     }
 
@@ -388,27 +406,6 @@ class ValidationRule
         $count = intval($wpdb->get_var($prepared));
         if ($count > 0) {
             $this->createError('unique');
-        }
-    }
-
-    private function date()
-    {
-        if ($this->value instanceof DateTimeInterface) {
-            return true;
-        }
-
-        try {
-            if ((! is_string($this->value) && ! is_numeric($this->value)) || strtotime($this->value) === false) {
-                return $this->createError('date');
-            }
-        } catch (\Exception) {
-            return $this->createError('date');
-        }
-
-        $date = date_parse($this->value);
-
-        if (!checkdate($date['month'], $date['day'], $date['year'])) {
-            $this->createError('date');
         }
     }
 

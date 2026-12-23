@@ -4,6 +4,7 @@ namespace EvoWpRestRegistration;
 
 class Hooks
 {
+    const RULES = "evo_wp_rest_rules";
     const FILE_PREFIX = "evo_wp_rest_file_prefix";
     const PROCESS_REQUEST_FILES = "evo_wp_rest_process_request_files";
     const PREPARE_VALIDATION_VALUE = "evo_wp_rest_prepare_validation_value";

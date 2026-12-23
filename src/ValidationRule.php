@@ -152,15 +152,22 @@ class ValidationRule
         return isset($files[$param]);
     }
 
-    private function _isString($value)
+    /**
+     * Whether size rules (min, max) should compare the value's length rather than its numeric value.
+     * An explicit "string", "numeric" or "integer" rule decides it. Without one, numeric strings
+     * such as "21" are treated as numbers, since REST parameters usually arrive as strings.
+     */
+    private function _isString($value): bool
     {
-        if (in_array('string', $this->ruleSet)) {
-            return true;
-        } else if (is_string($value)) {
+        if (in_array('string', $this->ruleSet, true)) {
             return true;
         }
 
-        return false;
+        if (in_array('numeric', $this->ruleSet, true) || in_array('integer', $this->ruleSet, true)) {
+            return false;
+        }
+
+        return is_string($value) && !is_numeric($value);
     }
 
     private function extensions()

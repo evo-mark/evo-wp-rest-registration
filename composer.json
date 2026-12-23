@@ -1,37 +1,36 @@
 {
-    "name": "evo-mark/evo-wp-rest-registration",
-    "description": "Register your Wordpress REST API endpoints easily",
-    "license": "MIT",
-    "type": "library",
-    "require": {
-        "php": ">=8.0",
-        "nesbot/carbon": "^3.16"
-    },
-    "keywords": [
-        "wordpress",
-        "rest",
-        "api",
-        "automatic",
-        "object-oriented",
-        "wp"
-    ],
-    "authors": [
-        {
-            "name": "Craig Riley",
-            "email": "c.riley@evomark.co.uk",
-            "homepage": "https://evomark.co.uk"
-        }
-    ],
-    "support": {
-        "issues": "https://github.com/evo-mark/evo-wp-rest-registration/issues",
-        "source": "https://github.com/evo-mark/evo-wp-rest-registration"
-    },
-    "autoload": {
-        "psr-4": {
-            "EvoWpRestRegistration\\": "src/"
-        }
-    },
-    "require-dev": {
-        "php-stubs/wordpress-stubs": "^7.2"
+  "name": "evo-mark/evo-wp-rest-registration",
+  "description": "Register your Wordpress REST API endpoints easily",
+  "license": "MIT",
+  "type": "library",
+  "require": {
+    "php": ">=8.0"
+  },
+  "keywords": [
+    "wordpress",
+    "rest",
+    "api",
+    "automatic",
+    "object-oriented",
+    "wp"
+  ],
+  "authors": [
+    {
+      "name": "Craig Riley",
+      "email": "c.riley@evomark.co.uk",
+      "homepage": "https://evomark.co.uk"
     }
+  ],
+  "support": {
+    "issues": "https://github.com/evo-mark/evo-wp-rest-registration/issues",
+    "source": "https://github.com/evo-mark/evo-wp-rest-registration"
+  },
+  "autoload": {
+    "psr-4": {
+      "EvoWpRestRegistration\\": "src/"
+    }
+  },
+  "require-dev": {
+    "php-stubs/wordpress-stubs": "^7.2"
+  }
 }
